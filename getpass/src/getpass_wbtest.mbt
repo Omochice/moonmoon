@@ -33,10 +33,11 @@ fn fake_console(
   config~ : FixedArray[Int32] = [127, 21, 3, 4],
   opens~ : Bool = true,
   write_fails~ : Bool = false,
-  read_waits~ : Bool = false,
+  read_delay~ : Int = 0,
 ) -> Console {
   let mut next = 0
   {
+    lock: @async.Mutex(),
     is_terminal: () => terminal,
     read_piped: () => {
       log.push("read piped")
@@ -49,8 +50,8 @@ fn fake_console(
     },
     restore_mode: () => log.push("restore mode"),
     read_key: () => {
-      if read_waits {
-        @async.sleep(1000)
+      if read_delay > 0 {
+        @async.sleep(read_delay)
       }
       next += 1
       if next <= keys.length() {
@@ -222,7 +223,7 @@ async test "a terminal that cannot enter raw mode is neither opened, prompted no
 /// the read is still waiting for a key.
 async test "a prompt cancelled while waiting for a key ends its line and restores the terminal" {
   let log = []
-  let console = fake_console(log, read_waits=true)
+  let console = fake_console(log, read_delay=1000)
   let secret = @async.with_timeout_opt(10, () => console.read_secret("Password: "))
   assert_eq(secret, None)
   assert_eq(log, [
@@ -234,7 +235,7 @@ async test "a prompt cancelled while waiting for a key ends its line and restore
 ///|
 async test "a prompt on stderr cancelled while waiting for a key ends its line and restores the terminal" {
   let log = []
-  let console = fake_console(log, opens=false, read_waits=true)
+  let console = fake_console(log, opens=false, read_delay=1000)
   let secret = @async.with_timeout_opt(10, () => console.read_secret("Password: "))
   assert_eq(secret, None)
   assert_eq(log, [
@@ -256,4 +257,24 @@ async test "a failure to end the line does not hide the secret" {
   }
   assert_eq(console.read_secret("Password: "), "a")
   assert_eq(writes, 3)
+}
+
+///|
+/// Other tasks run while a prompt waits for a key, so one of them may ask for
+/// another secret, and both cannot own the terminal and stdin at once.
+async test "concurrent prompts take turns" {
+  let log = []
+  let console = fake_console(log, keys=b"a\rb\r", read_delay=1)
+  let secrets = []
+  @async.with_task_group(group => {
+    group.spawn_bg(() => secrets.push(console.read_secret("First: ")))
+    group.spawn_bg(() => secrets.push(console.read_secret("Second: ")))
+  })
+  assert_eq(secrets, ["a", "b"])
+  assert_eq(log, [
+    "enter raw mode", "open terminal", "terminal \"First: \"", "terminal \"*\"",
+    "terminal \"\\n\"", "close terminal", "restore mode", "enter raw mode", "open terminal",
+    "terminal \"Second: \"", "terminal \"*\"", "terminal \"\\n\"", "close terminal",
+    "restore mode",
+  ])
 }

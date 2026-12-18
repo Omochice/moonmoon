@@ -23,8 +23,8 @@ int32_t omochice_getpass_is_terminal(void) {
 }
 
 /*
- * The mode to restore lives here rather than in a MoonBit value, because only
- * one prompt can own the terminal at a time.
+ * The mode to restore lives here rather than in a MoonBit value, because
+ * read_secret lets only one prompt own the terminal at a time.
  * Keeping it in C spares the MoonBit side an opaque type that would exist only
  * to be handed back.
  */

@@ -59,6 +59,7 @@ extern "C" fn ffi_close_terminal() = "omochice_getpass_close_output"
 /// directly so that tests can check the terminal is restored on every path
 /// without a terminal.
 priv struct Console {
+  lock : @async.Mutex
   is_terminal : () -> Bool
   read_piped : async () -> Bytes
   enter_raw_mode : (FixedArray[Int32]) -> Bool
@@ -72,6 +73,7 @@ priv struct Console {
 
 ///|
 let stdio_console : Console = {
+  lock: @async.Mutex(),
   is_terminal: ffi_is_terminal,
   read_piped: () => @stdio.stdin.read_all().binary(),
   enter_raw_mode: ffi_enter_raw_mode,
@@ -113,6 +115,10 @@ async fn Console::read_secret(
   self : Console,
   prompt : String,
 ) -> String raise GetpassError {
+  // Other tasks run while a prompt waits for a key, and a second prompt would
+  // overwrite the saved terminal mode and read stdin while the first still is.
+  self.lock.acquire()
+  defer self.lock.release()
   guard (self.is_terminal)() else {
     let piped = (self.read_piped)() catch {
       _ => raise ReadFailed("could not read from stdin")
