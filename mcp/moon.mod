@@ -11,6 +11,8 @@ readme = "README.md"
 
 repository = "https://github.com/Omochice/moonmoon"
 
+description = "Model Context Protocol (MCP) tool server over stdio"
+
 import {
   "moonbitlang/async@0.22.11",
   "Omochice/schema@0.6.0",

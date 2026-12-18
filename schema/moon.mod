@@ -11,6 +11,8 @@ readme = "README.md"
 
 repository = "https://github.com/Omochice/moonmoon"
 
+description = "Typed schema DSL that derives a JSON Schema and a decoder from one definition"
+
 preferred_target = "native"
 
 source = "src"
