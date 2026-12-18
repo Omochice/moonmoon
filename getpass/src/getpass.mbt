@@ -114,6 +114,7 @@ fn without_line_ending(text : String) -> String {
 async fn Console::read_secret(
   self : Console,
   prompt : String,
+  asterisks? : Bool = true,
 ) -> String raise GetpassError {
   // Other tasks run while a prompt waits for a key, and a second prompt would
   // overwrite the saved terminal mode and read stdin while the first still is.
@@ -154,7 +155,8 @@ async fn Console::read_secret(
   // A failure to end it is ignored because the secret, or the error that ended
   // the prompt, matters more to the caller.
   defer (@async.protect_from_cancel(() => write("\n")) catch { _ => () })
-  edit_line(Keys::from_codes(codes), self.read_key, write)
+  let echo = if asterisks { write } else { _ => () }
+  edit_line(Keys::from_codes(codes), self.read_key, echo)
 }
 
 ///|
@@ -162,6 +164,8 @@ async fn Console::read_secret(
 /// On a terminal it prints `prompt` to the terminal itself, or to stderr when
 /// the process has no controlling terminal, and reads one line, showing each
 /// character as `*`.
+/// With `asterisks=false` nothing is shown while typing, which also hides the
+/// length of the secret.
 /// The terminal's erase, kill, intr and eof keys edit, clear, cancel and
 /// submit the line.
 /// Other tasks keep running while it waits for a key, and cancelling the task
@@ -176,6 +180,9 @@ async fn Console::read_secret(
 ///   Piped input has no limit.
 /// - `InvalidUtf8` when the typed or piped input is not UTF-8.
 /// - `ReadFailed` when the terminal or stdin cannot be set up, read, or written.
-pub async fn read_secret(prompt : String) -> String raise GetpassError {
-  stdio_console.read_secret(prompt)
+pub async fn read_secret(
+  prompt : String,
+  asterisks? : Bool,
+) -> String raise GetpassError {
+  stdio_console.read_secret(prompt, asterisks?)
 }

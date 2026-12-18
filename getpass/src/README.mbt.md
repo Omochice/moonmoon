@@ -7,6 +7,7 @@ The prompt and the asterisks go to the controlling terminal rather than to stder
 A process whose stdin is a terminal but that has no controlling terminal, such as one started by `setsid`, gets them on stderr instead.
 The terminal's own editing keys, as `stty -a` lists them, work while typing.
 The erase key (Backspace) removes the last character, the kill key (usually Ctrl-U) removes the whole line, and the intr key (usually Ctrl-C) cancels the prompt.
+Passing `asterisks=false` shows nothing at all while typing, so that not even the length of the secret is visible.
 When stdin is not a terminal it reads all of stdin instead, so `echo "$KEY" | my-app login` works in a script.
 One trailing line ending, `\n` or `\r\n`, is dropped from piped input because `echo` and most editors add it; any other line break is kept as part of the secret.
 The package supports only the native target, so a consumer has to build for it as well.

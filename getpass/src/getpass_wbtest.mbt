@@ -149,6 +149,35 @@ async test "a submitted secret is masked on the terminal and the terminal restor
 }
 
 ///|
+/// Erasing must stay silent as well, because there is no asterisk on screen
+/// for `\b \b` to remove and it would eat into the prompt instead.
+async test "without asterisks, typing and erasing show nothing" {
+  let log = []
+  let secret = fake_console(log, keys=b"abc\x7fd\x15ef\x7f\r").read_secret(
+    "Password: ",
+    asterisks=false,
+  )
+  assert_eq(secret, "e")
+  assert_eq(log, [
+    "enter raw mode", "open terminal", "terminal \"Password: \"", "terminal \"\\n\"",
+    "close terminal", "restore mode",
+  ])
+}
+
+///|
+async test "asterisks are shown when asked for" {
+  let log = []
+  let secret = fake_console(log, keys=b"a\x7fb\r").read_secret(
+    "Password: ",
+    asterisks=true,
+  )
+  assert_eq(secret, "b")
+  assert_eq(log[3:6].to_owned(), [
+    "terminal \"*\"", "terminal \"\\b \\b\"", "terminal \"*\"",
+  ])
+}
+
+///|
 async test "the prompt reaches the terminal as UTF-8" {
   let log = []
   ignore(fake_console(log, keys=b"\r").read_secret("パスワード: "))

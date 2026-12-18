@@ -2,7 +2,7 @@
 package "Omochice/getpass"
 
 // Values
-pub async fn read_secret(String) -> String raise GetpassError
+pub async fn read_secret(String, asterisks? : Bool) -> String raise GetpassError
 
 // Errors
 pub suberror GetpassError {
