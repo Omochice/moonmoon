@@ -13,7 +13,9 @@ test "each error is shown as a message for the user" {
 }
 
 ///|
-async fn error_of(read : async () -> String raise GetpassError) -> GetpassError? {
+async fn error_of(
+  read : async () -> String raise GetpassError,
+) -> GetpassError? {
   try read() catch {
     error => Some(error)
   } noraise {
@@ -33,7 +35,7 @@ fn fake_console(
   config~ : FixedArray[Int32] = [127, 21, 3, 4],
   opens~ : Bool = true,
   write_fails~ : Bool = false,
-  read_delay~ : Int = 0,
+  read_delay~ : Int32 = 0,
 ) -> Console {
   let mut next = 0
   {
@@ -253,7 +255,9 @@ async test "a terminal that cannot enter raw mode is neither opened, prompted no
 async test "a prompt cancelled while waiting for a key ends its line and restores the terminal" {
   let log = []
   let console = fake_console(log, read_delay=1000)
-  let secret = @async.with_timeout_opt(10, () => console.read_secret("Password: "))
+  let secret = @async.with_timeout_opt(10, () => {
+    console.read_secret("Password: ")
+  })
   assert_eq(secret, None)
   assert_eq(log, [
     "enter raw mode", "open terminal", "terminal \"Password: \"", "terminal \"\\n\"",
@@ -265,7 +269,9 @@ async test "a prompt cancelled while waiting for a key ends its line and restore
 async test "a prompt on stderr cancelled while waiting for a key ends its line and restores the terminal" {
   let log = []
   let console = fake_console(log, opens=false, read_delay=1000)
-  let secret = @async.with_timeout_opt(10, () => console.read_secret("Password: "))
+  let secret = @async.with_timeout_opt(10, () => {
+    console.read_secret("Password: ")
+  })
   assert_eq(secret, None)
   assert_eq(log, [
     "enter raw mode", "open terminal", "stderr \"Password: \"", "stderr \"\\n\"",

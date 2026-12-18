@@ -291,9 +291,7 @@ test "a line of exactly the maximum length is accepted" {
 ///|
 test "a byte past the maximum length ends the line with an error" {
   let editor = typed(Bytes::make(MAX_SECRET_BYTES, b'a'))
-  assert_true(
-    editor.step(Key(b'a')) is Fail(TooLong),
-  )
+  assert_true(editor.step(Key(b'a')) is Fail(TooLong))
 }
 
 ///|

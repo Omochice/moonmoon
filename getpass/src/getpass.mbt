@@ -114,7 +114,7 @@ fn without_line_ending(text : String) -> String {
 async fn Console::read_secret(
   self : Console,
   prompt : String,
-  asterisks? : Bool = true,
+  asterisks~ : Bool = true,
 ) -> String raise GetpassError {
   // Other tasks run while a prompt waits for a key, and a second prompt would
   // overwrite the saved terminal mode and read stdin while the first still is.
