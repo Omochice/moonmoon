@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.1](https://github.com/Omochice/moonmoon/compare/mcp-v0.6.0...mcp-v0.6.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* show a summary and keywords for every module on mooncakes.io ([#35](https://github.com/Omochice/moonmoon/issues/35)) ([f61b622](https://github.com/Omochice/moonmoon/commit/f61b6227a57b3e2764485c6f0db5bb93a4125c89))
+
 ## 0.6.0 (2026-11-21)
 
 
