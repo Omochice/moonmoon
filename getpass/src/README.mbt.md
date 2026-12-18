@@ -2,7 +2,9 @@
 
 `read_secret` reads a secret, such as a password or an API key, so that it never appears on screen or in an argument list.
 
-On a terminal it prints the prompt to stderr and reads one line with echo turned off.
+On a terminal it prints the prompt to stderr and reads one line, showing each typed character as `*` instead of the character itself.
+The terminal's own editing keys, as `stty -a` lists them, work while typing.
+The erase key (Backspace) removes the last character, the kill key (usually Ctrl-U) removes the whole line, and the intr key (usually Ctrl-C) cancels the prompt with an error.
 When stdin is not a terminal it reads all of stdin instead, so `printf '%s' "$KEY" | my-app login` works in a script.
 The package supports only the native target, so a consumer has to build for it as well.
 
