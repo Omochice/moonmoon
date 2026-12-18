@@ -4,7 +4,7 @@
 pub suberror GetpassError {
   /// The user pressed the terminal's intr key, usually Ctrl-C.
   Cancelled
-  /// More than 4096 bytes were typed.
+  /// More than 4096 bytes were typed; piped input has no limit.
   TooLong
   /// The typed or piped input is not UTF-8.
   InvalidUtf8
@@ -31,10 +31,8 @@ pub extend GetpassError with Show::{to_string, output}
 extern "C" fn ffi_is_terminal() -> Bool = "omochice_getpass_is_terminal"
 
 ///|
-/// C switches the mode of `STDIN_FILENO` or `GetStdHandle(STD_INPUT_HANDLE)`
-/// rather than of `@stdio.stdin.fd()`, because both name the same standard
-/// input, and taking the latter, an `Int32` on Unix but an opaque `HANDLE` on
-/// Windows, would only add a per-platform C signature.
+/// C uses the standard input handle itself rather than `@stdio.stdin.fd()`,
+/// whose type differs per platform.
 #borrow(keys)
 extern "C" fn ffi_enter_raw_mode(keys : FixedArray[Int32]) -> Bool = "omochice_getpass_enter_raw_mode"
 
@@ -46,8 +44,7 @@ extern "C" fn ffi_open_terminal() -> Bool = "omochice_getpass_open_output"
 
 ///|
 /// The write blocks rather than going through the event loop, because a prompt
-/// and its asterisks are far too few bytes to fill a terminal's output queue.
-/// moonbitlang/async also offers no public way to wrap a Windows console handle.
+/// and its asterisks are too few bytes to fill a terminal's output queue.
 #borrow(text)
 extern "C" fn ffi_write_terminal(text : Bytes) -> Bool = "omochice_getpass_write_output"
 
@@ -160,26 +157,14 @@ async fn Console::read_secret(
 }
 
 ///|
-/// Reads a secret without it ever appearing on screen or in an argument list.
-/// On a terminal it prints `prompt` to the terminal itself, or to stderr when
-/// the process has no controlling terminal, and reads one line, showing each
-/// character as `*`.
-/// With `asterisks=false` nothing is shown while typing, which also hides the
-/// length of the secret.
-/// The terminal's erase, kill, intr and eof keys edit, clear, cancel and
-/// submit the line.
-/// Other tasks keep running while it waits for a key, and cancelling the task
-/// that called it restores the terminal.
-/// Otherwise it reads all of stdin, dropping one trailing `\n` or `\r\n`, so
-/// `echo "$KEY" | ...` works.
+/// Reads a secret without showing it on screen.
+/// On a terminal it reads one line, showing each character as `*`, or nothing
+/// with `asterisks=false`.
+/// The prompt goes to stderr when the process has no controlling terminal.
+/// Otherwise it reads all of stdin, without one trailing line ending.
 ///
 /// # Raises
-/// - `Cancelled` when the user presses the intr key, which a caller usually
-///   treats as a request to stop rather than as a failure.
-/// - `TooLong` when more than 4096 bytes are typed.
-///   Piped input has no limit.
-/// - `InvalidUtf8` when the typed or piped input is not UTF-8.
-/// - `ReadFailed` when the terminal or stdin cannot be set up, read, or written.
+/// - `GetpassError`; `Cancelled` means the user stopped rather than failed.
 pub async fn read_secret(
   prompt : String,
   asterisks? : Bool,
