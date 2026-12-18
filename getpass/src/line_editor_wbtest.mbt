@@ -80,13 +80,14 @@ test "the end of input submits the line" {
 ///|
 test "a failed read ends the line with an error" {
   assert_true(
-    typed(b"ab").step(Unreadable) is Fail("could not read from the terminal"),
+    typed(b"ab").step(Unreadable)
+    is Fail(ReadFailed("could not read from the terminal")),
   )
 }
 
 ///|
 test "the interrupt key cancels the line" {
-  assert_true(typed(b"ab").step(Key(b'\x03')) is Fail("cancelled"))
+  assert_true(typed(b"ab").step(Key(b'\x03')) is Fail(Cancelled))
 }
 
 ///|
@@ -172,7 +173,7 @@ test "a disabled kill key does not match any byte" {
 test "a remapped interrupt key cancels and Ctrl-C no longer does" {
   let config = { ..stty_sane, interrupt: Some(b'\x07'), }
   let editor = typed(b"a\x03", config~)
-  assert_true(editor.step(Key(b'\x07')) is Fail("cancelled"))
+  assert_true(editor.step(Key(b'\x07')) is Fail(Cancelled))
 }
 
 ///|
@@ -291,7 +292,7 @@ test "a line of exactly the maximum length is accepted" {
 test "a byte past the maximum length ends the line with an error" {
   let editor = typed(Bytes::make(MAX_SECRET_BYTES, b'a'))
   assert_true(
-    editor.step(Key(b'a')) is Fail("the input is longer than 4096 bytes"),
+    editor.step(Key(b'a')) is Fail(TooLong),
   )
 }
 
@@ -305,8 +306,12 @@ test "a full line still accepts erasing and submitting" {
 ///|
 test "a line that is not UTF-8 fails to decode" {
   let editor = typed(b"\xff")
-  let message = editor.secret() catch { Message(message) => message }
-  assert_eq(message, "the input is not valid UTF-8")
+  let error = try editor.secret() catch {
+    error => Some(error)
+  } noraise {
+    _ => None
+  }
+  assert_true(error is Some(InvalidUtf8))
 }
 
 ///|

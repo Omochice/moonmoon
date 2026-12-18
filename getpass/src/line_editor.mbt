@@ -56,7 +56,7 @@ priv enum Step {
   /// The line stays open and the text is written to the screen.
   Echo(String)
   Submit
-  Fail(String)
+  Fail(GetpassError)
 }
 
 ///|
@@ -85,7 +85,7 @@ fn LineEditor::new(keys : Keys) -> LineEditor {
 fn LineEditor::step(self : LineEditor, input : Input) -> Step {
   match input {
     EndOfInput => Submit
-    Unreadable => Fail("could not read from the terminal")
+    Unreadable => Fail(ReadFailed("could not read from the terminal"))
     Key(key) =>
       match self.escape {
         // Only CSI sequences carry parameters; any other escape, such as
@@ -110,7 +110,7 @@ fn LineEditor::press(self : LineEditor, key : Byte) -> Step {
   let key_is = (configured : Byte?) => configured is Some(k) && k == key
   match key {
     b'\r' | b'\n' => Submit
-    _ if key_is(self.keys.interrupt) => Fail("cancelled")
+    _ if key_is(self.keys.interrupt) => Fail(Cancelled)
     _ if key_is(self.keys.end_of_file) => Submit
     // Both bytes erase whatever the terminal's erase key is, because terminals
     // disagree on which one Backspace sends, and neither belongs in a secret.
@@ -128,8 +128,7 @@ fn LineEditor::press(self : LineEditor, key : Byte) -> Step {
       Echo("")
     }
     b'\x00'..<b'\x20' => Echo("")
-    _ if self.bytes.length() == MAX_SECRET_BYTES =>
-      Fail("the input is longer than \{MAX_SECRET_BYTES} bytes")
+    _ if self.bytes.length() == MAX_SECRET_BYTES => Fail(TooLong)
     _ => {
       self.bytes.push(key)
       Echo(if is_continuation(key) { "" } else { "*" })
@@ -156,8 +155,13 @@ fn LineEditor::erase(self : LineEditor) -> Bool {
 
 ///|
 fn LineEditor::secret(self : LineEditor) -> String raise GetpassError {
-  @utf8.decode(Bytes::from_array(self.bytes)) catch {
-    _ => raise Message("the input is not valid UTF-8")
+  decode_secret(Bytes::from_array(self.bytes))
+}
+
+///|
+fn decode_secret(bytes : Bytes) -> String raise GetpassError {
+  @utf8.decode(bytes) catch {
+    _ => raise InvalidUtf8
   }
 }
 
@@ -172,14 +176,14 @@ fn is_continuation(byte : Byte) -> Bool {
 async fn edit_line(
   keys : Keys,
   read : () -> Int32,
-  echo : async (String) -> Unit,
-) -> String {
+  echo : async (String) -> Unit raise GetpassError,
+) -> String raise GetpassError {
   let editor = LineEditor::new(keys)
   while true {
     match editor.step(Input::from_code(read())) {
       Echo(text) => echo(text)
       Submit => break
-      Fail(message) => raise Message(message)
+      Fail(error) => raise error
     }
   }
   editor.secret()

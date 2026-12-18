@@ -1,9 +1,24 @@
 ///|
 /// A caller prints the error to the user as is, so the text must carry nothing but the message.
-test "the error is shown as its message alone" {
-  let error : GetpassError = Message("could not read from the terminal")
-  assert_eq(error.to_string(), "could not read from the terminal")
-  assert_eq("\{error}", "could not read from the terminal")
+test "each error is shown as a message for the user" {
+  let cancelled : GetpassError = Cancelled
+  assert_eq(cancelled.to_string(), "cancelled")
+  assert_eq("\{cancelled}", "cancelled")
+  let too_long : GetpassError = TooLong
+  assert_eq(too_long.to_string(), "the input is longer than 4096 bytes")
+  let invalid : GetpassError = InvalidUtf8
+  assert_eq(invalid.to_string(), "the input is not valid UTF-8")
+  let failed : GetpassError = ReadFailed("could not read from stdin")
+  assert_eq(failed.to_string(), "could not read from stdin")
+}
+
+///|
+async fn error_of(read : async () -> String raise GetpassError) -> GetpassError? {
+  try read() catch {
+    error => Some(error)
+  } noraise {
+    _ => None
+  }
 }
 
 ///|
@@ -12,7 +27,7 @@ test "the error is shown as its message alone" {
 fn fake_console(
   log : Array[String],
   terminal~ : Bool = true,
-  piped~ : Result[String, Error] = Ok("piped"),
+  piped~ : Result[Bytes, Error] = Ok(b"piped"),
   raw~ : Bool = true,
   keys~ : Bytes = b"",
   config~ : FixedArray[Int32] = [127, 21, 3, 4],
@@ -51,7 +66,7 @@ fn fake_console(
 ///|
 async test "a piped secret is read whole without touching the terminal" {
   let log = []
-  let secret = fake_console(log, terminal=false, piped=Ok("a\nb")).read_secret(
+  let secret = fake_console(log, terminal=false, piped=Ok(b"a\nb")).read_secret(
     "Password: ",
   )
   assert_eq(secret, "a\nb")
@@ -60,13 +75,16 @@ async test "a piped secret is read whole without touching the terminal" {
 
 ///|
 async test "a failed piped read is reported as such" {
-  let log = []
-  let message = fake_console(log, terminal=false, piped=Err(Failure("closed"))).read_secret(
-    "Password: ",
-  ) catch {
-    error => "\{error}"
-  }
-  assert_eq(message, "could not read from stdin")
+  let console = fake_console([], terminal=false, piped=Err(Failure("closed")))
+  let error = error_of(() => console.read_secret("Password: "))
+  assert_true(error is Some(ReadFailed("could not read from stdin")))
+}
+
+///|
+async test "a piped secret that is not UTF-8 is reported as such" {
+  let console = fake_console([], terminal=false, piped=Ok(b"a\xff"))
+  let error = error_of(() => console.read_secret("Password: "))
+  assert_true(error is Some(InvalidUtf8))
 }
 
 ///|
@@ -92,10 +110,9 @@ async test "the editing keys come from the terminal configuration" {
 ///|
 async test "a cancelled prompt ends its line and restores the terminal" {
   let log = []
-  let message = fake_console(log, keys=b"a\x03").read_secret("Password: ") catch {
-    error => "\{error}"
-  }
-  assert_eq(message, "cancelled")
+  let console = fake_console(log, keys=b"a\x03")
+  let error = error_of(() => console.read_secret("Password: "))
+  assert_true(error is Some(Cancelled))
   assert_eq(log, [
     "enter raw mode", "write \"Password: \"", "write \"*\"", "write \"\\n\"", "restore mode",
   ])
@@ -104,21 +121,17 @@ async test "a cancelled prompt ends its line and restores the terminal" {
 ///|
 async test "a failed write still restores the terminal" {
   let log = []
-  let message = fake_console(log, keys=b"a\r", write_fails=true).read_secret(
-    "Password: ",
-  ) catch {
-    error => "\{error}"
-  }
-  assert_true(message.contains("the terminal is gone"))
+  let console = fake_console(log, keys=b"a\r", write_fails=true)
+  let error = error_of(() => console.read_secret("Password: "))
+  assert_true(error is Some(ReadFailed("could not write the prompt")))
   assert_eq(log, ["enter raw mode", "restore mode"])
 }
 
 ///|
 async test "a terminal that cannot enter raw mode is neither prompted nor restored" {
   let log = []
-  let message = fake_console(log, raw=false).read_secret("Password: ") catch {
-    error => "\{error}"
-  }
-  assert_eq(message, "could not read from the terminal")
+  let console = fake_console(log, raw=false)
+  let error = error_of(() => console.read_secret("Password: "))
+  assert_true(error is Some(ReadFailed("could not read from the terminal")))
   assert_eq(log, ["enter raw mode"])
 }

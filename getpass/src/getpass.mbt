@@ -1,14 +1,26 @@
 ///|
-/// A secret that could not be read from the terminal or stdin; the message is
-/// shown to the user as is.
+/// Why `read_secret` returned no secret.
+/// Its `Show` text is a message meant for the user.
 pub suberror GetpassError {
-  Message(String)
+  /// The user pressed the terminal's intr key, usually Ctrl-C.
+  Cancelled
+  /// More than 4096 bytes were typed.
+  TooLong
+  /// The typed or piped input is not UTF-8.
+  InvalidUtf8
+  /// The terminal or stdin could not be set up, read, or written; the payload
+  /// describes the failure for the user.
+  ReadFailed(String)
 }
 
 ///|
 pub impl Show for GetpassError with fn output(self, logger) {
   match self {
-    Message(message) => logger.write_string(message)
+    Cancelled => logger.write_string("cancelled")
+    TooLong =>
+      logger.write_string("the input is longer than \{MAX_SECRET_BYTES} bytes")
+    InvalidUtf8 => logger.write_string("the input is not valid UTF-8")
+    ReadFailed(detail) => logger.write_string(detail)
   }
 }
 
@@ -34,7 +46,7 @@ extern "C" fn ffi_restore_mode() = "omochice_getpass_restore_mode"
 /// without a terminal.
 priv struct Console {
   is_terminal : () -> Bool
-  read_piped : async () -> String
+  read_piped : async () -> Bytes
   enter_raw_mode : (FixedArray[Int32]) -> Bool
   restore_mode : () -> Unit
   read_byte : () -> Int32
@@ -44,7 +56,7 @@ priv struct Console {
 ///|
 let stdio_console : Console = {
   is_terminal: ffi_is_terminal,
-  read_piped: () => @stdio.stdin.read_all().text(),
+  read_piped: () => @stdio.stdin.read_all().binary(),
   enter_raw_mode: ffi_enter_raw_mode,
   restore_mode: ffi_restore_mode,
   read_byte: ffi_read_byte,
@@ -52,25 +64,34 @@ let stdio_console : Console = {
 }
 
 ///|
-async fn Console::read_secret(self : Console, prompt : String) -> String {
+async fn Console::read_secret(
+  self : Console,
+  prompt : String,
+) -> String raise GetpassError {
   guard (self.is_terminal)() else {
-    return (self.read_piped)() catch {
-      _ => raise Message("could not read from stdin")
+    let piped = (self.read_piped)() catch {
+      _ => raise ReadFailed("could not read from stdin")
     }
+    return decode_secret(piped)
   }
   let codes = FixedArray::make(4, -1)
   guard (self.enter_raw_mode)(codes) else {
-    raise Message("could not read from the terminal")
+    raise ReadFailed("could not read from the terminal")
   }
   defer (self.restore_mode)()
-  (self.write)(prompt)
+  let write = async fn(text : String) raise GetpassError {
+    (self.write)(text) catch {
+      _ => raise ReadFailed("could not write the prompt")
+    }
+  }
+  write(prompt)
   let keys = Keys::from_codes(codes)
-  let secret = Ok(edit_line(keys, self.read_byte, self.write)) catch {
+  let secret = Ok(edit_line(keys, self.read_byte, write)) catch {
     error => Err(error)
   }
   // A cancelled or failed prompt ends its line as well, so whatever the caller
   // prints next does not run on after the asterisks.
-  (self.write)("\n")
+  write("\n")
   secret.unwrap_or_error()
 }
 
@@ -83,8 +104,12 @@ async fn Console::read_secret(self : Console, prompt : String) -> String {
 /// Otherwise it reads all of stdin so `printf '%s' "$KEY" | ...` works.
 ///
 /// # Raises
-/// `GetpassError` when the input cannot be read, is cancelled, is longer than 4096
-/// bytes, or is not UTF-8.
-pub async fn read_secret(prompt : String) -> String {
+/// - `Cancelled` when the user presses the intr key, which a caller usually
+///   treats as a request to stop rather than as a failure.
+/// - `TooLong` when more than 4096 bytes are typed.
+///   Piped input has no limit.
+/// - `InvalidUtf8` when the typed or piped input is not UTF-8.
+/// - `ReadFailed` when the terminal or stdin cannot be set up, read, or written.
+pub async fn read_secret(prompt : String) -> String raise GetpassError {
   stdio_console.read_secret(prompt)
 }

@@ -4,13 +4,25 @@
 
 On a terminal it prints the prompt to stderr and reads one line, showing each typed character as `*` instead of the character itself.
 The terminal's own editing keys, as `stty -a` lists them, work while typing.
-The erase key (Backspace) removes the last character, the kill key (usually Ctrl-U) removes the whole line, and the intr key (usually Ctrl-C) cancels the prompt with an error.
+The erase key (Backspace) removes the last character, the kill key (usually Ctrl-U) removes the whole line, and the intr key (usually Ctrl-C) cancels the prompt.
 When stdin is not a terminal it reads all of stdin instead, so `printf '%s' "$KEY" | my-app login` works in a script.
 The package supports only the native target, so a consumer has to build for it as well.
 
+## Errors
+
+`read_secret` raises a `GetpassError`, whose variant tells the caller what happened and whose text is a message for the user.
+
+- `Cancelled` means the user pressed the intr key to stop.
+- `TooLong` means more than 4096 bytes were typed; piped input has no limit.
+- `InvalidUtf8` means the typed or piped input is not UTF-8.
+- `ReadFailed` means the terminal or stdin could not be set up, read, or written.
+
+Ctrl-C at the prompt does not raise `SIGINT`, so the library reports it as `Cancelled` and leaves the reaction to the application.
+A command-line tool usually exits quietly with status 130, as a shell does for a command stopped by Ctrl-C, instead of printing an error.
+
 ## Usage
 
-The test below asks for a password and reports its length.
+The test below asks for a password and reports its length, and stops without a message when the user cancels.
 It is skipped by `moon test` because it would wait for input, but `moon check` still compiles it.
 
 ```mbt check
@@ -18,6 +30,7 @@ It is skipped by `moon test` because it would wait for input, but `moon check` s
 #skip("waits for input on stdin")
 async test "a secret is read from the terminal" {
   let secret = @getpass.read_secret("Password: ") catch {
+    Cancelled => return
     error => {
       println("could not read the password: \{error}")
       return
