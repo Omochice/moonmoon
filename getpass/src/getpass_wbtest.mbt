@@ -33,6 +33,7 @@ fn fake_console(
   config~ : FixedArray[Int32] = [127, 21, 3, 4],
   opens~ : Bool = true,
   write_fails~ : Bool = false,
+  read_waits~ : Bool = false,
 ) -> Console {
   let mut next = 0
   {
@@ -47,12 +48,15 @@ fn fake_console(
       raw
     },
     restore_mode: () => log.push("restore mode"),
-    read_byte: () => {
+    read_key: () => {
+      if read_waits {
+        @async.sleep(1000)
+      }
       next += 1
       if next <= keys.length() {
-        keys[next - 1].to_int()
+        Some(keys[next - 1])
       } else {
-        -1
+        None
       }
     },
     open_terminal: () => {
@@ -211,4 +215,45 @@ async test "a terminal that cannot enter raw mode is neither opened, prompted no
   let error = error_of(() => console.read_secret("Password: "))
   assert_true(error is Some(ReadFailed("could not read from the terminal")))
   assert_eq(log, ["enter raw mode"])
+}
+
+///|
+/// An application may give up on the prompt, for example with a timeout, while
+/// the read is still waiting for a key.
+async test "a prompt cancelled while waiting for a key ends its line and restores the terminal" {
+  let log = []
+  let console = fake_console(log, read_waits=true)
+  let secret = @async.with_timeout_opt(10, () => console.read_secret("Password: "))
+  assert_eq(secret, None)
+  assert_eq(log, [
+    "enter raw mode", "open terminal", "terminal \"Password: \"", "terminal \"\\n\"",
+    "close terminal", "restore mode",
+  ])
+}
+
+///|
+async test "a prompt on stderr cancelled while waiting for a key ends its line and restores the terminal" {
+  let log = []
+  let console = fake_console(log, opens=false, read_waits=true)
+  let secret = @async.with_timeout_opt(10, () => console.read_secret("Password: "))
+  assert_eq(secret, None)
+  assert_eq(log, [
+    "enter raw mode", "open terminal", "stderr \"Password: \"", "stderr \"\\n\"",
+    "restore mode",
+  ])
+}
+
+///|
+async test "a failure to end the line does not hide the secret" {
+  let log = []
+  let mut writes = 0
+  let console = {
+    ..fake_console(log, keys=b"a\r"),
+    write_terminal: _ => {
+      writes += 1
+      writes < 3
+    },
+  }
+  assert_eq(console.read_secret("Password: "), "a")
+  assert_eq(writes, 3)
 }

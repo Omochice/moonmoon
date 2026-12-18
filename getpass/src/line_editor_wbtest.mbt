@@ -315,17 +315,9 @@ test "a line that is not UTF-8 fails to decode" {
 }
 
 ///|
-test "read codes from C map to keys, the end of input, and failures" {
-  assert_true(Input::from_code(0) is Key(b'\x00'))
-  assert_true(Input::from_code(255) is Key(b'\xff'))
-  assert_true(Input::from_code(-1) is EndOfInput)
-  assert_true(Input::from_code(-2) is Unreadable)
-}
-
-///|
-/// Plays `keys` to `edit_line` as a terminal would, ending in the given read
-/// code once the keys run out.
-async fn play(keys : Bytes, last~ : Int32 = -1) -> (String, String) {
+/// Plays `keys` to `edit_line` as a terminal would, then ends the input, or
+/// fails the read when `fails` is set.
+async fn play(keys : Bytes, fails~ : Bool = false) -> (String, String) {
   let mut next = 0
   let echoed = StringBuilder()
   let secret = edit_line(
@@ -333,9 +325,11 @@ async fn play(keys : Bytes, last~ : Int32 = -1) -> (String, String) {
     () => {
       next += 1
       if next <= keys.length() {
-        keys[next - 1].to_int()
+        Some(keys[next - 1])
+      } else if fails {
+        fail("the terminal is gone")
       } else {
-        last
+        None
       }
     },
     text => echoed.write_string(text),
@@ -352,7 +346,7 @@ async test "editing a line echoes masks and returns what remains" {
 
 ///|
 async test "editing stops at the submitting key and reads no further" {
-  assert_eq(play(b"a\nb", last=-2), ("*", "a"))
+  assert_eq(play(b"a\nb", fails=true), ("*", "a"))
 }
 
 ///|
@@ -364,7 +358,7 @@ async test "editing returns what was typed when the input ends" {
 async test "editing raises the error that ended the line" {
   assert_eq(play(b"a\x03"), ("*", "error: cancelled"))
   assert_eq(
-    play(b"a", last=-2),
+    play(b"a", fails=true),
     ("*", "error: could not read from the terminal"),
   )
 }

@@ -12,17 +12,6 @@ priv enum Input {
 }
 
 ///|
-/// Decodes the result of `omochice_getpass_read_byte`: a byte, -1 at the end of
-/// input, or -2 when the read failed.
-fn Input::from_code(code : Int32) -> Input {
-  match code {
-    0..<=255 => Key(code.to_byte())
-    -1 => EndOfInput
-    _ => Unreadable
-  }
-}
-
-///|
 /// The editing keys the terminal is configured with, as `stty` shows them.
 /// `None` marks a key the terminal has disabled.
 priv struct Keys {
@@ -171,16 +160,22 @@ fn is_continuation(byte : Byte) -> Bool {
 }
 
 ///|
-/// Edits a line from the keys `read` returns, as codes of `Input::from_code`,
+/// Edits a line from the keys `read` returns, `None` meaning the end of input,
 /// writing what the screen should show to `echo`.
 async fn edit_line(
   keys : Keys,
-  read : () -> Int32,
+  read : async () -> Byte?,
   echo : async (String) -> Unit raise GetpassError,
 ) -> String raise GetpassError {
   let editor = LineEditor::new(keys)
   while true {
-    match editor.step(Input::from_code(read())) {
+    let input = try read() catch {
+      _ => Unreadable
+    } noraise {
+      Some(key) => Key(key)
+      None => EndOfInput
+    }
+    match editor.step(input) {
       Echo(text) => echo(text)
       Submit => break
       Fail(error) => raise error

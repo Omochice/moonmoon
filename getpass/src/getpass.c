@@ -11,8 +11,6 @@
 #include <unistd.h>
 #endif
 
-#define TTY_END_OF_INPUT (-1)
-#define TTY_READ_FAILED (-2)
 #define TTY_KEY_DISABLED (-1)
 
 int32_t omochice_getpass_is_terminal(void) {
@@ -52,13 +50,6 @@ int32_t omochice_getpass_enter_raw_mode(int32_t *keys) {
   if (!SetConsoleMode(in, raw)) return 0;
   tty_saved = 1;
   return 1;
-}
-
-int32_t omochice_getpass_read_byte(void) {
-  unsigned char c;
-  DWORD got;
-  if (!ReadFile(GetStdHandle(STD_INPUT_HANDLE), &c, 1, &got, NULL)) return TTY_READ_FAILED;
-  return got == 0 ? TTY_END_OF_INPUT : c;
 }
 
 void omochice_getpass_restore_mode(void) {
@@ -127,16 +118,6 @@ int32_t omochice_getpass_enter_raw_mode(int32_t *keys) {
   if (tcsetattr(STDIN_FILENO, TCSAFLUSH, &raw) != 0) return 0;
   tty_saved = 1;
   return 1;
-}
-
-int32_t omochice_getpass_read_byte(void) {
-  for (;;) {
-    unsigned char c;
-    ssize_t got = read(STDIN_FILENO, &c, 1);
-    if (got == 1) return c;
-    if (got == 0) return TTY_END_OF_INPUT;
-    if (errno != EINTR) return TTY_READ_FAILED;
-  }
 }
 
 void omochice_getpass_restore_mode(void) {

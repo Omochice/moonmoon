@@ -31,11 +31,12 @@ pub extend GetpassError with Show::{to_string, output}
 extern "C" fn ffi_is_terminal() -> Bool = "omochice_getpass_is_terminal"
 
 ///|
+/// C switches the mode of `STDIN_FILENO` or `GetStdHandle(STD_INPUT_HANDLE)`
+/// rather than of `@stdio.stdin.fd()`, because both name the same standard
+/// input, and taking the latter, an `Int32` on Unix but an opaque `HANDLE` on
+/// Windows, would only add a per-platform C signature.
 #borrow(keys)
 extern "C" fn ffi_enter_raw_mode(keys : FixedArray[Int32]) -> Bool = "omochice_getpass_enter_raw_mode"
-
-///|
-extern "C" fn ffi_read_byte() -> Int32 = "omochice_getpass_read_byte"
 
 ///|
 extern "C" fn ffi_restore_mode() = "omochice_getpass_restore_mode"
@@ -62,7 +63,7 @@ priv struct Console {
   read_piped : async () -> Bytes
   enter_raw_mode : (FixedArray[Int32]) -> Bool
   restore_mode : () -> Unit
-  read_byte : () -> Int32
+  read_key : async () -> Byte?
   open_terminal : () -> Bool
   write_terminal : (Bytes) -> Bool
   close_terminal : () -> Unit
@@ -75,11 +76,23 @@ let stdio_console : Console = {
   read_piped: () => @stdio.stdin.read_all().binary(),
   enter_raw_mode: ffi_enter_raw_mode,
   restore_mode: ffi_restore_mode,
-  read_byte: ffi_read_byte,
+  read_key: read_stdin_key,
   open_terminal: ffi_open_terminal,
   write_terminal: ffi_write_terminal,
   close_terminal: ffi_close_terminal,
   write_stderr: text => @stdio.stderr.write(text),
+}
+
+///|
+/// Reads one byte at a time, so that the bytes typed after Enter stay in the
+/// terminal, where restoring its mode discards them, rather than in the buffer
+/// of `@stdio.stdin`, where a later read would find them.
+async fn read_stdin_key() -> Byte? {
+  let key = FixedArray::make(1, b'\x00')
+  match @stdio.stdin.read(key) {
+    0 => None
+    _ => Some(key[0])
+  }
 }
 
 ///|
@@ -128,14 +141,14 @@ async fn Console::read_secret(
     }
   }
   write(prompt)
-  let keys = Keys::from_codes(codes)
-  let secret = Ok(edit_line(keys, self.read_byte, write)) catch {
-    error => Err(error)
-  }
   // A cancelled or failed prompt ends its line as well, so whatever the caller
   // prints next does not run on after the asterisks.
-  write("\n")
-  secret.unwrap_or_error()
+  // It is deferred and protected so that the line also ends when the caller
+  // cancels the task during a read.
+  // A failure to end it is ignored because the secret, or the error that ended
+  // the prompt, matters more to the caller.
+  defer (@async.protect_from_cancel(() => write("\n")) catch { _ => () })
+  edit_line(Keys::from_codes(codes), self.read_key, write)
 }
 
 ///|
@@ -145,6 +158,8 @@ async fn Console::read_secret(
 /// character as `*`.
 /// The terminal's erase, kill, intr and eof keys edit, clear, cancel and
 /// submit the line.
+/// Other tasks keep running while it waits for a key, and cancelling the task
+/// that called it restores the terminal.
 /// Otherwise it reads all of stdin, dropping one trailing `\n` or `\r\n`, so
 /// `echo "$KEY" | ...` works.
 ///
