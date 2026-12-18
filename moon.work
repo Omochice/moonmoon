@@ -1,4 +1,5 @@
 members = [
+  "./getpass",
   "./keyring",
   "./mcp",
   "./schema",

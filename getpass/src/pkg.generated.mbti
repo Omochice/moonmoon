@@ -1,0 +1,19 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "Omochice/getpass"
+
+// Values
+pub async fn read_secret(String) -> String
+
+// Errors
+pub suberror GetpassError {
+  Message(String)
+}
+pub fn GetpassError::output(Self, &Logger) -> Unit
+pub fn GetpassError::to_string(Self) -> String
+pub impl Show for GetpassError
+
+// Types and methods
+
+// Type aliases
+
+// Traits
