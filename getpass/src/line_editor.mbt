@@ -106,11 +106,9 @@ fn LineEditor::press(self : LineEditor, key : Byte) -> Step {
     b'\x7f' | b'\x08' => self.erase_one()
     _ if key_is(self.keys.erase) => self.erase_one()
     _ if key_is(self.keys.kill) => {
-      let erased = StringBuilder()
-      while self.erase() {
-        erased.write_string(ERASE_ONE)
-      }
-      Echo(erased.to_string())
+      let drawn = self.bytes.iter().filter(b => !is_continuation(b)).count()
+      self.bytes.clear()
+      Echo(ERASE_ONE.repeat(drawn))
     }
     b'\x1b' => {
       self.escape = AfterEsc
