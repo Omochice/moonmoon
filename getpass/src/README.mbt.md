@@ -2,7 +2,9 @@
 
 `read_secret` reads a secret, such as a password or an API key, so that it never appears on screen or in an argument list.
 
-On a terminal it prints the prompt to stderr and reads one line, showing each typed character as `*` instead of the character itself.
+On a terminal it prints the prompt and reads one line, showing each typed character as `*` instead of the character itself.
+The prompt and the asterisks go to the controlling terminal rather than to stderr, so they stay visible when stderr is redirected, as in `my-app login 2>log`.
+A process whose stdin is a terminal but that has no controlling terminal, such as one started by `setsid`, gets them on stderr instead.
 The terminal's own editing keys, as `stty -a` lists them, work while typing.
 The erase key (Backspace) removes the last character, the kill key (usually Ctrl-U) removes the whole line, and the intr key (usually Ctrl-C) cancels the prompt.
 When stdin is not a terminal it reads all of stdin instead, so `echo "$KEY" | my-app login` works in a script.

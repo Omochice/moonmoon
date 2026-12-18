@@ -2,9 +2,11 @@
 #include <stdint.h>
 
 #ifdef _WIN32
+#include <stdlib.h>
 #include <windows.h>
 #else
 #include <errno.h>
+#include <fcntl.h>
 #include <termios.h>
 #include <unistd.h>
 #endif
@@ -65,6 +67,39 @@ void omochice_getpass_restore_mode(void) {
   tty_saved = 0;
 }
 
+static HANDLE tty_output = INVALID_HANDLE_VALUE;
+
+int32_t omochice_getpass_open_output(void) {
+  tty_output = CreateFileW(L"CONOUT$", GENERIC_READ | GENERIC_WRITE,
+                           FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
+                           OPEN_EXISTING, 0, NULL);
+  return tty_output != INVALID_HANDLE_VALUE;
+}
+
+/*
+ * WriteConsoleW rather than WriteFile, because WriteFile would interpret the
+ * bytes in the console's code page, which is rarely UTF-8.
+ */
+int32_t omochice_getpass_write_output(moonbit_bytes_t text) {
+  int len = (int)Moonbit_array_length(text);
+  if (len == 0) return 1;
+  int wide_len = MultiByteToWideChar(CP_UTF8, 0, (LPCCH)text, len, NULL, 0);
+  if (wide_len == 0) return 0;
+  WCHAR *wide = malloc(sizeof(WCHAR) * wide_len);
+  if (wide == NULL) return 0;
+  MultiByteToWideChar(CP_UTF8, 0, (LPCCH)text, len, wide, wide_len);
+  DWORD written;
+  BOOL ok = WriteConsoleW(tty_output, wide, (DWORD)wide_len, &written, NULL);
+  free(wide);
+  return ok ? 1 : 0;
+}
+
+void omochice_getpass_close_output(void) {
+  if (tty_output == INVALID_HANDLE_VALUE) return;
+  CloseHandle(tty_output);
+  tty_output = INVALID_HANDLE_VALUE;
+}
+
 #else
 
 static struct termios tty_saved_attrs;
@@ -108,6 +143,33 @@ void omochice_getpass_restore_mode(void) {
   if (!tty_saved) return;
   tcsetattr(STDIN_FILENO, TCSAFLUSH, &tty_saved_attrs);
   tty_saved = 0;
+}
+
+static int tty_output = -1;
+
+int32_t omochice_getpass_open_output(void) {
+  tty_output = open("/dev/tty", O_WRONLY | O_CLOEXEC);
+  return tty_output >= 0;
+}
+
+int32_t omochice_getpass_write_output(moonbit_bytes_t text) {
+  size_t len = Moonbit_array_length(text);
+  size_t done = 0;
+  while (done < len) {
+    ssize_t wrote = write(tty_output, text + done, len - done);
+    if (wrote >= 0) {
+      done += (size_t)wrote;
+    } else if (errno != EINTR) {
+      return 0;
+    }
+  }
+  return 1;
+}
+
+void omochice_getpass_close_output(void) {
+  if (tty_output < 0) return;
+  close(tty_output);
+  tty_output = -1;
 }
 
 #endif

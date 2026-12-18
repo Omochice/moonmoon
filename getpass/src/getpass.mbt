@@ -41,6 +41,19 @@ extern "C" fn ffi_read_byte() -> Int32 = "omochice_getpass_read_byte"
 extern "C" fn ffi_restore_mode() = "omochice_getpass_restore_mode"
 
 ///|
+extern "C" fn ffi_open_terminal() -> Bool = "omochice_getpass_open_output"
+
+///|
+/// The write blocks rather than going through the event loop, because a prompt
+/// and its asterisks are far too few bytes to fill a terminal's output queue.
+/// moonbitlang/async also offers no public way to wrap a Windows console handle.
+#borrow(text)
+extern "C" fn ffi_write_terminal(text : Bytes) -> Bool = "omochice_getpass_write_output"
+
+///|
+extern "C" fn ffi_close_terminal() = "omochice_getpass_close_output"
+
+///|
 /// The input and output `read_secret` works with, passed in rather than called
 /// directly so that tests can check the terminal is restored on every path
 /// without a terminal.
@@ -50,7 +63,10 @@ priv struct Console {
   enter_raw_mode : (FixedArray[Int32]) -> Bool
   restore_mode : () -> Unit
   read_byte : () -> Int32
-  write : async (String) -> Unit
+  open_terminal : () -> Bool
+  write_terminal : (Bytes) -> Bool
+  close_terminal : () -> Unit
+  write_stderr : async (String) -> Unit
 }
 
 ///|
@@ -60,7 +76,10 @@ let stdio_console : Console = {
   enter_raw_mode: ffi_enter_raw_mode,
   restore_mode: ffi_restore_mode,
   read_byte: ffi_read_byte,
-  write: text => @stdio.stderr.write(text),
+  open_terminal: ffi_open_terminal,
+  write_terminal: ffi_write_terminal,
+  close_terminal: ffi_close_terminal,
+  write_stderr: text => @stdio.stderr.write(text),
 }
 
 ///|
@@ -92,9 +111,20 @@ async fn Console::read_secret(
     raise ReadFailed("could not read from the terminal")
   }
   defer (self.restore_mode)()
+  // The prompt goes to the terminal itself so that `app 2>log` still shows it.
+  // Stdin can be a terminal that is not the controlling one, for example in a
+  // process started by `setsid`, and stderr is the best remaining guess there.
+  let on_terminal = (self.open_terminal)()
+  defer (if on_terminal { (self.close_terminal)() })
   let write = async fn(text : String) raise GetpassError {
-    (self.write)(text) catch {
-      _ => raise ReadFailed("could not write the prompt")
+    if on_terminal {
+      guard (self.write_terminal)(@utf8.encode(text)) else {
+        raise ReadFailed("could not write the prompt")
+      }
+    } else {
+      (self.write_stderr)(text) catch {
+        _ => raise ReadFailed("could not write the prompt")
+      }
     }
   }
   write(prompt)
@@ -110,7 +140,8 @@ async fn Console::read_secret(
 
 ///|
 /// Reads a secret without it ever appearing on screen or in an argument list.
-/// On a terminal it prints `prompt` to stderr and reads one line, showing each
+/// On a terminal it prints `prompt` to the terminal itself, or to stderr when
+/// the process has no controlling terminal, and reads one line, showing each
 /// character as `*`.
 /// The terminal's erase, kill, intr and eof keys edit, clear, cancel and
 /// submit the line.

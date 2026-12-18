@@ -23,7 +23,7 @@ async fn error_of(read : async () -> String raise GetpassError) -> GetpassError?
 
 ///|
 /// A console that records what `read_secret` does to it, so a test can check
-/// the order of entering raw mode, writing, and restoring.
+/// the order of entering raw mode, opening, writing, closing, and restoring.
 fn fake_console(
   log : Array[String],
   terminal~ : Bool = true,
@@ -31,6 +31,7 @@ fn fake_console(
   raw~ : Bool = true,
   keys~ : Bytes = b"",
   config~ : FixedArray[Int32] = [127, 21, 3, 4],
+  opens~ : Bool = true,
   write_fails~ : Bool = false,
 ) -> Console {
   let mut next = 0
@@ -54,11 +55,24 @@ fn fake_console(
         -1
       }
     },
-    write: text => {
+    open_terminal: () => {
+      log.push("open terminal")
+      opens
+    },
+    write_terminal: text => {
       if write_fails {
-        fail("the terminal is gone")
+        return false
       }
-      log.push("write \{text.escape()}")
+      let decoded = @utf8.decode(text) catch { _ => "not UTF-8" }
+      log.push("terminal \{decoded.escape()}")
+      true
+    },
+    close_terminal: () => log.push("close terminal"),
+    write_stderr: text => {
+      if write_fails {
+        fail("stderr is gone")
+      }
+      log.push("stderr \{text.escape()}")
     },
   }
 }
@@ -119,12 +133,32 @@ async test "a piped secret that is not UTF-8 is reported as such" {
 }
 
 ///|
-async test "a submitted secret is masked and the terminal restored last" {
+async test "a submitted secret is masked on the terminal and the terminal restored last" {
   let log = []
   let secret = fake_console(log, keys=b"ab\r").read_secret("Password: ")
   assert_eq(secret, "ab")
   assert_eq(log, [
-    "enter raw mode", "write \"Password: \"", "write \"*\"", "write \"*\"", "write \"\\n\"",
+    "enter raw mode", "open terminal", "terminal \"Password: \"", "terminal \"*\"",
+    "terminal \"*\"", "terminal \"\\n\"", "close terminal", "restore mode",
+  ])
+}
+
+///|
+async test "the prompt reaches the terminal as UTF-8" {
+  let log = []
+  ignore(fake_console(log, keys=b"\r").read_secret("パスワード: "))
+  assert_eq(log[2], "terminal \"パスワード: \"")
+}
+
+///|
+async test "without a terminal to open, the prompt goes to stderr" {
+  let log = []
+  let secret = fake_console(log, keys=b"a\r", opens=false).read_secret(
+    "Password: ",
+  )
+  assert_eq(secret, "a")
+  assert_eq(log, [
+    "enter raw mode", "open terminal", "stderr \"Password: \"", "stderr \"*\"", "stderr \"\\n\"",
     "restore mode",
   ])
 }
@@ -145,21 +179,33 @@ async test "a cancelled prompt ends its line and restores the terminal" {
   let error = error_of(() => console.read_secret("Password: "))
   assert_true(error is Some(Cancelled))
   assert_eq(log, [
-    "enter raw mode", "write \"Password: \"", "write \"*\"", "write \"\\n\"", "restore mode",
+    "enter raw mode", "open terminal", "terminal \"Password: \"", "terminal \"*\"",
+    "terminal \"\\n\"", "close terminal", "restore mode",
   ])
 }
 
 ///|
-async test "a failed write still restores the terminal" {
+async test "a failed write to the terminal still closes and restores it" {
   let log = []
   let console = fake_console(log, keys=b"a\r", write_fails=true)
   let error = error_of(() => console.read_secret("Password: "))
   assert_true(error is Some(ReadFailed("could not write the prompt")))
-  assert_eq(log, ["enter raw mode", "restore mode"])
+  assert_eq(log, [
+    "enter raw mode", "open terminal", "close terminal", "restore mode",
+  ])
 }
 
 ///|
-async test "a terminal that cannot enter raw mode is neither prompted nor restored" {
+async test "a failed write to stderr still restores the terminal" {
+  let log = []
+  let console = fake_console(log, keys=b"a\r", opens=false, write_fails=true)
+  let error = error_of(() => console.read_secret("Password: "))
+  assert_true(error is Some(ReadFailed("could not write the prompt")))
+  assert_eq(log, ["enter raw mode", "open terminal", "restore mode"])
+}
+
+///|
+async test "a terminal that cannot enter raw mode is neither opened, prompted nor restored" {
   let log = []
   let console = fake_console(log, raw=false)
   let error = error_of(() => console.read_secret("Password: "))
