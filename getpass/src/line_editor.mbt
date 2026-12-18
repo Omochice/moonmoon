@@ -8,7 +8,7 @@ const ERASE_ONE : String = "\b \b"
 priv enum Input {
   Key(Byte)
   EndOfInput
-  ReadFailed
+  Unreadable
 }
 
 ///|
@@ -18,7 +18,7 @@ fn Input::from_code(code : Int32) -> Input {
   match code {
     0..<=255 => Key(code.to_byte())
     -1 => EndOfInput
-    _ => ReadFailed
+    _ => Unreadable
   }
 }
 
@@ -85,7 +85,7 @@ fn LineEditor::new(keys : Keys) -> LineEditor {
 fn LineEditor::step(self : LineEditor, input : Input) -> Step {
   match input {
     EndOfInput => Submit
-    ReadFailed => Fail("could not read from the terminal")
+    Unreadable => Fail("could not read from the terminal")
     Key(key) =>
       match self.escape {
         // Only CSI sequences carry parameters; any other escape, such as

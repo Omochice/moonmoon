@@ -80,7 +80,7 @@ test "the end of input submits the line" {
 ///|
 test "a failed read ends the line with an error" {
   assert_true(
-    typed(b"ab").step(ReadFailed) is Fail("could not read from the terminal"),
+    typed(b"ab").step(Unreadable) is Fail("could not read from the terminal"),
   )
 }
 
@@ -314,7 +314,7 @@ test "read codes from C map to keys, the end of input, and failures" {
   assert_true(Input::from_code(0) is Key(b'\x00'))
   assert_true(Input::from_code(255) is Key(b'\xff'))
   assert_true(Input::from_code(-1) is EndOfInput)
-  assert_true(Input::from_code(-2) is ReadFailed)
+  assert_true(Input::from_code(-2) is Unreadable)
 }
 
 ///|
