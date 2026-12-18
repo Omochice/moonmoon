@@ -13,6 +13,8 @@ repository = "https://github.com/Omochice/moonmoon"
 
 description = "Access to the operating system credential store on macOS, Linux, and Windows"
 
+keywords = [ "keyring", "credential", "keychain", "secret" ]
+
 preferred_target = "native"
 
 source = "src"

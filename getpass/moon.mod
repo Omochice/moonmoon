@@ -13,6 +13,8 @@ repository = "https://github.com/Omochice/moonmoon"
 
 description = "Terminal prompt that reads a password or an API key without echoing it"
 
+keywords = [ "password", "terminal", "prompt" ]
+
 import {
   "moonbitlang/async@0.22.11",
 }
