@@ -2,7 +2,7 @@ name = "Omochice/getpass"
 
 // x-release-please-start-version
 
-version = "0.1.0"
+version = "0.1.1"
 // x-release-please-end
 
 license = "Zlib"
