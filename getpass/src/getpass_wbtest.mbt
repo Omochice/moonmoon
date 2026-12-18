@@ -74,6 +74,37 @@ async test "a piped secret is read whole without touching the terminal" {
 }
 
 ///|
+async fn piped(input : Bytes) -> String raise GetpassError {
+  fake_console([], terminal=false, piped=Ok(input)).read_secret("Password: ")
+}
+
+///|
+/// `echo "$KEY" | app` ends the input with the newline `echo` adds, which is
+/// never part of the key.
+async test "a piped secret loses one trailing line ending" {
+  assert_eq(piped(b"KEY\n"), "KEY")
+  assert_eq(piped(b"KEY\r\n"), "KEY")
+  assert_eq(piped(b"\n"), "")
+  assert_eq(piped(b"\r\n"), "")
+}
+
+///|
+async test "only the last line ending of a piped secret is removed" {
+  assert_eq(piped(b"KEY\n\n"), "KEY\n")
+  assert_eq(piped(b"KEY\r\n\r\n"), "KEY\r\n")
+  assert_eq(piped(b"KEY\n\r\n"), "KEY\n")
+}
+
+///|
+async test "a piped secret without a trailing line feed is kept as is" {
+  assert_eq(piped(b"KEY"), "KEY")
+  assert_eq(piped(b"KEY\r"), "KEY\r")
+  assert_eq(piped(b"KEY\n "), "KEY\n ")
+  assert_eq(piped(b"\r"), "\r")
+  assert_eq(piped(b""), "")
+}
+
+///|
 async test "a failed piped read is reported as such" {
   let console = fake_console([], terminal=false, piped=Err(Failure("closed")))
   let error = error_of(() => console.read_secret("Password: "))

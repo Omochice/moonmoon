@@ -64,6 +64,19 @@ let stdio_console : Console = {
 }
 
 ///|
+/// Only one line ending is removed, because `echo` adds exactly one and any
+/// before it belongs to the piped secret.
+fn without_line_ending(text : String) -> String {
+  if text.strip_suffix("\r\n") is Some(rest) {
+    rest.to_owned()
+  } else if text.strip_suffix("\n") is Some(rest) {
+    rest.to_owned()
+  } else {
+    text
+  }
+}
+
+///|
 async fn Console::read_secret(
   self : Console,
   prompt : String,
@@ -72,7 +85,7 @@ async fn Console::read_secret(
     let piped = (self.read_piped)() catch {
       _ => raise ReadFailed("could not read from stdin")
     }
-    return decode_secret(piped)
+    return without_line_ending(decode_secret(piped))
   }
   let codes = FixedArray::make(4, -1)
   guard (self.enter_raw_mode)(codes) else {
@@ -101,7 +114,8 @@ async fn Console::read_secret(
 /// character as `*`.
 /// The terminal's erase, kill, intr and eof keys edit, clear, cancel and
 /// submit the line.
-/// Otherwise it reads all of stdin so `printf '%s' "$KEY" | ...` works.
+/// Otherwise it reads all of stdin, dropping one trailing `\n` or `\r\n`, so
+/// `echo "$KEY" | ...` works.
 ///
 /// # Raises
 /// - `Cancelled` when the user presses the intr key, which a caller usually
