@@ -6,6 +6,11 @@
   "initial-version": "0.6.0",
   "separate-pull-requests": true,
   "packages": {
+    "getpass": {
+      "component": "getpass",
+      "initial-version": "0.1.0",
+      "extra-files": [{ "type": "generic", "path": "moon.mod" }]
+    },
     "keyring": {
       "component": "keyring",
       "extra-files": [{ "type": "generic", "path": "moon.mod" }]

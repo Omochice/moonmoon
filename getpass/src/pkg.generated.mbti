@@ -1,0 +1,22 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "Omochice/getpass"
+
+// Values
+pub async fn read_secret(String, asterisks? : Bool) -> String raise GetpassError
+
+// Errors
+pub suberror GetpassError {
+  Cancelled
+  TooLong
+  InvalidUtf8
+  ReadFailed(String)
+}
+pub fn GetpassError::output(Self, &Logger) -> Unit
+pub fn GetpassError::to_string(Self) -> String
+pub impl Show for GetpassError
+
+// Types and methods
+
+// Type aliases
+
+// Traits

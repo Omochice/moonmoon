@@ -10,6 +10,7 @@ The table below lists the modules.
 
 | Module                         | Summary                                                                             |
 | ------------------------------ | ----------------------------------------------------------------------------------- |
+| [Omochice/getpass](./getpass/) | A prompt that reads a secret from the terminal without showing it                   |
 | [Omochice/keyring](./keyring/) | Access to the operating system's credential store                                   |
 | [Omochice/mcp](./mcp/)         | An MCP tool server over stdio                                                       |
 | [Omochice/schema](./schema/)   | A typed schema DSL that yields both a JSON Schema and a decoder from one definition |

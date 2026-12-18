@@ -19,6 +19,7 @@ nix fmt
 
 Each library is a separate module listed in the root `moon.work`, so that another MoonBit program can depend on one without pulling in the others.
 
+- `getpass/` is the terminal prompt that reads a secret.
 - `keyring/` is the OS credential store binding.
 - `mcp/` is the MCP SDK.
 - `schema/` is the typed schema DSL that `mcp/` declares tools with.
